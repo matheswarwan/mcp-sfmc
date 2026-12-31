@@ -120,6 +120,15 @@ test("sfmc_automation_list_folders defaults to automation folders", async (t) =>
   assert.deepEqual(calls[0].params, { $filter: "categorytype eq automations" });
 });
 
+test("sfmc_automation_filter_definition_list lists everything, or one folder with its XML", async (t) => {
+  const calls = stubRest(t);
+  await call("sfmc_automation_filter_definition_list", {});
+  await call("sfmc_automation_filter_definition_list", { categoryId: 30825, pageSize: 10 });
+  assert.equal(calls[0].path, "automation/v1/filterdefinitions");
+  assert.equal(calls[1].path, "email/v1/filters/filterdefinition/category/30825");
+  assert.deepEqual(calls[1].params, { $pageSize: 10 });
+});
+
 // ---------- campaigns
 
 test("campaign tools address the campaign and its assets", async (t) => {
@@ -368,6 +377,11 @@ test("triggered send create and update build well-formed, escaped requests and s
   assert.equal(created.Name, NASTY);
   assert.equal(created.Email.ID, "5");
   assert.equal(created.SendClassification.CustomerKey, "Default Commercial");
+  assert.deepEqual(
+    Object.keys(created).filter((k) => !k.startsWith("@_")),
+    ["CustomerKey", "Name", "AutoAddSubscribers", "AutoUpdateSubscribers", "Email", "SendClassification"],
+    "elements follow the order Describe reports for the type"
+  );
 
   calls = stubSoap(t, ok("UpdateResponse"));
   await call("sfmc_soap_triggered_send_update", { triggeredSendKey: "k1", status: "Inactive", refreshContent: true });

@@ -259,8 +259,12 @@ export const automationTools: Tool[] = [
   },
   {
     name: "sfmc_automation_filter_definition_list",
-    description: "List the filter definitions that filter activities use",
-    inputSchema: input(LIST),
+    description:
+      "List the filter definitions that filter activities use. Pass categoryId to list one folder with each definition's filter XML; without it, every definition is listed in summary.",
+    inputSchema: input({
+      categoryId: num("Folder ID, from sfmc_soap_folder_list with contentType filterdefinition"),
+      ...PAGING,
+    }),
   },
   {
     name: "sfmc_automation_data_extract_list",
@@ -359,7 +363,16 @@ export async function handleAutomationTool(
     case "sfmc_automation_filter_list":
       return list("automation/v1/filters");
     case "sfmc_automation_filter_definition_list":
-      return list("email/v1/filters/filterdefinition");
+      if (args.categoryId !== undefined && args.categoryId !== "") {
+        return restRequest(
+          config,
+          "GET",
+          `email/v1/filters/filterdefinition/category/${seg(args.categoryId)}`,
+          undefined,
+          query(args, { page: "$page", pageSize: "$pageSize" })
+        );
+      }
+      return list("automation/v1/filterdefinitions");
     case "sfmc_automation_data_extract_list":
       return list("automation/v1/dataextracts");
     default:

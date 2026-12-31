@@ -20,12 +20,18 @@ Fixes to existing tools found on the way:
 
 Sourcing: paths and bodies come from the OpenAPI files behind the REST reference (`/static/marketingcloud/marketing-cloud/<section>/<name>.yml`, linked from each reference page) and the markdown reference pages. A plain `curl` fetches both; the 403 noted below applies to the web fetch tool, not to the site.
 
-Not verified against a live org. Nothing in this change was run against Marketing Cloud. Highest risk, in order:
+Read-only verification, run once against a sandbox business unit (shapes and counts only, no row values):
 
-1. Endpoints that are not in the public reference and come from community tooling: `automation/v1/queries` (list, get, create, update, start, validate), `PATCH automation/v1/automations/{id}`, `automation/v1/imports`, `automation/v1/filters`, `email/v1/filters/filterdefinition`, `automation/v1/dataextracts`, `legacy/v1/beta/mobile/code`.
-2. Journey builder output (`EMAILV2`, `WAIT`, `RANDOMSPLIT`, `APIEvent` and `EmailAudience` shapes), written from the Journey Spec rather than from an exported journey.
-3. Default property lists in `soap-objects.ts`. One wrong property name fails the whole retrieve; every tool accepts `properties` as an override.
-4. Element order in `sfmc_soap_triggered_send_create`.
+- Confirmed working: automations list and get, automation folders, query list, get and validate, file transfer list and get, script, import, filter and data extract lists, data extension list, get, fields, by folder and rows, attribute set definitions, SOAP list and folder retrieves, SOAP Describe.
+- Found and fixed: filter definitions returned 404 at `email/v1/filters/filterdefinition`. The list is at `automation/v1/filterdefinitions`; the `email/v1` route works only per folder (`.../category/{id}`) and is the one that returns the filter XML. The tool now does both.
+- Every default property in `soap-objects.ts` is retrievable according to Describe, for all event types, Send, SenderProfile, SendClassification, ListSubscriber, TriggeredSendSummary and TriggeredSendDefinition.
+- `sfmc_soap_triggered_send_create` now orders its elements the way Describe lists them.
+
+Still unverified, because that installed package lacks the scope (403) or the call would write:
+
+1. Journeys, campaigns, push, MobileConnect codes, FTP and file locations, and retrieves of Send, SenderProfile, SendClassification, TriggeredSendDefinition and BusinessUnit.
+2. Every tool that writes, including `PATCH automation/v1/automations/{id}` and the query create, update and start routes.
+3. Journey builder output (`EMAILV2`, `WAIT`, `RANDOMSPLIT`, `APIEvent` and `EmailAudience` shapes), written from the Journey Spec rather than from an exported journey.
 
 Left out, with reasons:
 

@@ -431,17 +431,17 @@ export async function handleSoapObjectTool(
     case "sfmc_soap_triggered_send_create": {
       const optional = (tag: string, value: unknown) =>
         value === undefined || value === null || value === "" ? "" : `<${tag}>${escapeXml(value)}</${tag}>`;
-      // Elements follow the order of the WSDL type.
+      // Elements follow the order in which Describe lists the type's properties.
       const body = `<CreateRequest ${PARTNER_NS}>
         <Objects xsi:type="TriggeredSendDefinition">
           <CustomerKey>${escapeXml(need(args, "triggeredSendKey"))}</CustomerKey>
           <Name>${escapeXml(need(args, "name"))}</Name>
           ${optional("Description", args.description)}
-          <Email><ID>${escapeXml(need(args, "emailId"))}</ID></Email>
-          ${args.listId ? `<List><ID>${escapeXml(args.listId)}</ID></List>` : ""}
           <AutoAddSubscribers>${args.autoAddSubscribers === false ? "false" : "true"}</AutoAddSubscribers>
           <AutoUpdateSubscribers>${args.autoUpdateSubscribers === false ? "false" : "true"}</AutoUpdateSubscribers>
           ${optional("EmailSubject", args.emailSubject)}
+          <Email><ID>${escapeXml(need(args, "emailId"))}</ID></Email>
+          ${args.listId ? `<List><ID>${escapeXml(args.listId)}</ID></List>` : ""}
           <SendClassification><CustomerKey>${escapeXml(need(args, "sendClassificationKey"))}</CustomerKey></SendClassification>
         </Objects>
       </CreateRequest>`;
