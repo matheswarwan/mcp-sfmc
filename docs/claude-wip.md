@@ -27,11 +27,18 @@ Read-only verification, run once against a sandbox business unit (shapes and cou
 - Every default property in `soap-objects.ts` is retrievable according to Describe, for all event types, Send, SenderProfile, SendClassification, ListSubscriber, TriggeredSendSummary and TriggeredSendDefinition.
 - `sfmc_soap_triggered_send_create` now orders its elements the way Describe lists them.
 
-Still unverified, because that installed package lacks the scope (403) or the call would write:
+A second read-only run, against a business unit whose package has the wider scopes, confirmed the rest of the read tools: journeys (list, get, versions, async insert status), campaigns, push messages, MobileConnect codes, FTP and file locations, filter definitions, and SOAP retrieves of Send, SenderProfile, SendClassification, TriggeredSendDefinition and BusinessUnit.
 
-1. Journeys, campaigns, push, MobileConnect codes, FTP and file locations, and retrieves of Send, SenderProfile, SendClassification, TriggeredSendDefinition and BusinessUnit.
-2. Every tool that writes, including `PATCH automation/v1/automations/{id}` and the query create, update and start routes.
-3. Journey builder output (`EMAILV2`, `WAIT`, `RANDOMSPLIT`, `APIEvent` and `EmailAudience` shapes), written from the Journey Spec rather than from an exported journey.
+Comparing existing journeys with the builders:
+
+- Confirmed: `EMAILV2` (`applicationExtensionKey`, `isModified`, and the `triggeredSend` fields the builder sets), `WAIT` (`waitDuration`, `waitUnit`, `waitType: duration`), trigger types `APIEvent` and `EmailAudience` with `eventDefinitionId`, `eventDefinitionKey`, `chainType` and `configurationRequired`, and `definitionType: Multistep`.
+- Found and fixed: `entryMode`. The builder offered `OnceAndDone` and `NotInJourney`, which are not values the API uses. Real journeys carry `SingleEntryAcrossAllVersions` and `MultipleEntries`; the enum is now those plus `OnlyOnce`, which was not seen in the account and comes from the Journey Spec.
+
+Still unverified:
+
+1. Every tool that writes, including `PATCH automation/v1/automations/{id}` and the query create, update and start routes.
+2. `RANDOMSPLIT` builder output and the shape of activity outcomes: no journey in either account had a split to compare with.
+3. A journey built end to end by the builders has not been submitted to `sfmc_journey_create`.
 
 Left out, with reasons:
 

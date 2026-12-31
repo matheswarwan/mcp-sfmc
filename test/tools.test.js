@@ -237,7 +237,12 @@ test("journey builders produce a chained definition", async () => {
   assert.deepEqual(next("SPLIT-1"), ["EMAIL-2", undefined], "split paths are left as given");
   assert.deepEqual(next("EMAIL-2"), [undefined], "the last activity ends the journey");
   assert.equal(journey.workflowApiVersion, 1);
-  assert.equal(journey.entryMode, "OnceAndDone");
+  assert.equal(journey.entryMode, "SingleEntryAcrossAllVersions");
+  assert.equal(journey.definitionType, "Multistep");
+  await assert.rejects(
+    call("sfmc_journey_build_definition", { name: "x", trigger, activities: [wait], entryMode: "OnceAndDone" }),
+    /entryMode must be one of/
+  );
   assert.equal(email.outcomes[0].next, undefined, "the builder must not modify its inputs");
 });
 

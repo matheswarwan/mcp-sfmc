@@ -11,7 +11,9 @@ import { arr, bool, input, need, num, obj, str } from "./schema.js";
 type Json = Record<string, unknown>;
 
 const WAIT_UNITS = ["MINUTES", "HOURS", "DAYS", "WEEKS", "MONTHS"];
-const ENTRY_MODES = ["OnceAndDone", "NotInJourney", "MultipleEntries"];
+// SingleEntryAcrossAllVersions: re-entry only after exiting. MultipleEntries:
+// re-entry at any time. OnlyOnce: no re-entry.
+const ENTRY_MODES = ["SingleEntryAcrossAllVersions", "MultipleEntries", "OnlyOnce"];
 
 const KEY = str("Activity key, unique within the journey. Default: generated.");
 const NEXT = str("Key of the activity that follows. Leave empty to end the path here, or to let sfmc_journey_build_definition chain it.");
@@ -115,7 +117,10 @@ export const journeyBuilderTools: Tool[] = [
         description: str("Journey description"),
         trigger: obj("The entry trigger, from one of the sfmc_journey_build_*_trigger tools"),
         activities: arr("Activities in order, from the sfmc_journey_build_*_activity tools", { type: "object" }),
-        entryMode: str("When a contact may enter again. Default: OnceAndDone.", { enum: ENTRY_MODES }),
+        entryMode: str(
+          "When a contact may enter again. SingleEntryAcrossAllVersions (default): only after exiting. MultipleEntries: at any time. OnlyOnce: never.",
+          { enum: ENTRY_MODES }
+        ),
         defaultEmailAttribute: str(
           "Attribute holding the contact's email address, for example {{Event.<eventDefinitionKey>.EmailAddress}}. Optional."
         ),
@@ -252,7 +257,7 @@ export function buildJourneyFragment(name: string, args: Json): Json {
         }
       });
 
-      const entryMode = (args.entryMode as string) || "OnceAndDone";
+      const entryMode = (args.entryMode as string) || "SingleEntryAcrossAllVersions";
       if (!ENTRY_MODES.includes(entryMode)) throw new Error(`entryMode must be one of ${ENTRY_MODES.join(", ")}`);
       const definition: Json = {
         key: (args.key as string) || randomUUID(),
