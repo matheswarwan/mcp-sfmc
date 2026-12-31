@@ -2,7 +2,7 @@
 
 ## Just done
 
-### Tool annotations and parity with Salesforce's first party server (unreleased, branch `feat/annotations-and-mce-parity`)
+### Tool annotations and parity with Salesforce's first party server (v1.5.0)
 
 Compared this server with the 142 tools in the [MCE MCP tool reference](https://developer.salesforce.com/docs/marketing/mce-mcp/references) and closed most of the gap: 128 tools became 223.
 
@@ -45,7 +45,6 @@ Left out, with reasons:
 - Creating and updating file locations: the body carries SFTP passwords and cloud keys, which must not be tool arguments.
 - No documented endpoint found: UI deep links for data extensions and journeys, time zone list, push opt-in status by subscriber key, contact status, republish journey content, refresh transactional email, automation run instance, run selected automation activities.
 - Decision split, engagement split and Einstein activity builders: the criteria and outcome shapes could not be confirmed.
-- Version is still 1.4.0. This adds tools and changes tool output, so it wants a minor bump at release.
 
 ### README tool catalogue without em dashes
 
