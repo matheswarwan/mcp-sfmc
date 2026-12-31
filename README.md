@@ -4,12 +4,14 @@ An MCP (Model Context Protocol) server for Salesforce Marketing Cloud REST and S
 
 ## Features
 
-- **128 tools** covering all major SFMC API areas
+- **223 tools** covering all major SFMC API areas
 - Guided setup: `mcp-sfmc init` creates the config, verifies credentials against SFMC and detects your MID
 - Multiple business units, selectable by name from chat
 - Automatic token management with refresh (tokens expire after 20 min)
-- REST API support: Auth, Assets, Contacts, Data Events, Journeys, Transactional Messaging, Push, SMS, ENS, Audit
-- SOAP API support: Data Extensions, Automations, Subscribers, Users, Admin
+- REST API support: Auth, Assets, Contacts, Data Extensions, Journeys, Automation Studio, Campaigns, Transactional Messaging, Push, SMS, ENS, Audit
+- SOAP API support: Data Extensions, Automations, Subscribers, Tracking Events, Sends, Triggered Sends, Lists, Folders, Users, Admin, plus a generic Retrieve and Describe
+- Every tool is annotated as read-only, additive or destructive, so a client can run reads freely and warn before a delete
+- Journey builders that produce valid activity and trigger JSON, so journeys are not hand written
 - Search every Data Extension in a business unit for a value, and bulk validate email addresses with typo hints
 
 ## How this compares to Salesforce's MCP server
@@ -28,7 +30,7 @@ They solve overlapping problems in different ways, and for a lot of teams the ri
 | Authentication | OAuth against a dedicated installed package; you authenticate as yourself | `client_credentials` from an installed package, stored locally at `0600` |
 | Effective permissions | The installed package's scopes intersected with your own user permissions | Whatever the installed package allows; there is no user identity behind the calls |
 | Business units | A connection is scoped to the business unit its installed package belongs to | Many business units in one config, chosen by name in conversation |
-| API surface | Tools over core Engagement features, closely mapped to the REST routes | 128 tools across both REST and SOAP |
+| API surface | Tools over core Engagement features, closely mapped to the REST routes | 223 tools across both REST and SOAP |
 | Cost | Included with Marketing Cloud Engagement | Free |
 
 ### When Salesforce's server is the better choice
@@ -406,6 +408,24 @@ To use it from a browser client you would need to host it behind an HTTP MCP end
 > **Keep credentials out of client config files.**
 > Only a path belongs in client config; the client IDs and secrets stay in the accounts file, which `mcp-sfmc` writes with `0600` permissions.
 
+## Tool annotations
+
+Every tool carries the four MCP annotation hints, so a client can decide what to run without asking and what to warn about.
+The classification lives in one file, `src/annotations.ts`, and the test suite checks each tool against the requests it actually sends.
+
+| Kind | Tools | Read-only | Destructive | Idempotent | What it covers |
+|---|---|---|---|---|---|
+| read | 107 | yes | no | yes | Reads from Marketing Cloud |
+| local | 8 | yes | no | yes | Answers from local config or builds JSON; no API call |
+| add | 37 | no | no | no | Creates something new or sends a message |
+| toggle | 8 | no | no | yes | Pause and resume, activate and deactivate |
+| run | 10 | no | yes | no | Runs an automation, query, script or import, which can overwrite data |
+| update | 28 | no | yes | yes | Overwrites existing values, including upserts |
+| delete | 25 | no | yes | yes | Removes data or stops something for good |
+
+Sending a message is marked additive, not destructive, because it overwrites nothing; it is still not read-only, so clients ask before running it.
+Annotations are hints for the client. The installed package's scopes remain the real permission boundary.
+
 ## Available Tools
 
 ### Authentication
@@ -424,6 +444,9 @@ To use it from a browser client you would need to host it behind an HTTP MCP end
 - `sfmc_asset_create_category` - Create folder
 - `sfmc_asset_update_category` - Update folder
 - `sfmc_asset_delete_category` - Delete folder
+- `sfmc_asset_create_html_email` - Create an HTML email from HTML, subject and preheader
+- `sfmc_asset_create_template` - Create an email template from HTML
+- `sfmc_asset_list_types` - Common asset types with their numeric IDs
 
 ### Contacts
 - `sfmc_contact_create` - Create contact
@@ -431,6 +454,10 @@ To use it from a browser client you would need to host it behind an HTTP MCP end
 - `sfmc_contact_search_by_email` - Search contacts by email
 - `sfmc_contact_delete` - Delete contacts
 - `sfmc_contact_get_schema` - Get contact schema
+- `sfmc_contact_search` - Find contacts by key, channel, status, source or modified date
+- `sfmc_contact_get_preferences` - Consent preferences of a contact
+- `sfmc_contact_get_attribute_set_definitions` / `sfmc_contact_get_attribute_set_definition` - Contact data model
+- `sfmc_contact_get_attribute_set_data` / `sfmc_contact_update_attribute_set_data` - Read and update attribute set rows
 - `sfmc_validate_email` - Validate email address
 - `sfmc_validate_emails` - Validate up to 500 addresses, report failures and likely domain typos
 
@@ -441,6 +468,17 @@ To use it from a browser client you would need to host it behind an HTTP MCP end
 - `sfmc_de_async_*` - Async variants of all above
 - `sfmc_data_import_file` - Import file async
 - `sfmc_data_import_status` - Check import status
+
+### Data Extensions (definitions and rows via REST)
+- `sfmc_de_list` - Search data extensions by name
+- `sfmc_de_get` / `sfmc_de_get_fields` - Definition and fields
+- `sfmc_de_list_by_folder` - Data extensions in a folder
+- `sfmc_de_create` / `sfmc_de_update` / `sfmc_de_delete` - Manage definitions
+- `sfmc_de_add_fields` / `sfmc_de_update_fields` - Change the schema
+- `sfmc_de_clear` - Delete every row
+- `sfmc_de_get_rows` / `sfmc_de_get_rows_page` - Read rows with filtering, sorting and paging
+- `sfmc_de_async_insert_rows` - Queue an insert or upsert
+- `sfmc_de_async_status` / `sfmc_de_async_results` - Check an async row request
 
 ### Journey Builder
 - `sfmc_journey_list` - List journeys
@@ -454,6 +492,35 @@ To use it from a browser client you would need to host it behind an HTTP MCP end
 - `sfmc_journey_contact_membership` - Check journey membership
 - `sfmc_journey_get_event_definitions` - List event definitions
 - `sfmc_journey_create_event_definition` - Create event definition
+- `sfmc_journey_update` - Update a journey version
+- `sfmc_journey_get_versions` - List every version of a journey
+- `sfmc_journey_pause` / `sfmc_journey_resume` - Pause and resume
+- `sfmc_journey_insert_contacts_async` / `sfmc_journey_insert_contacts_status` - Enter up to 100 contacts and check the outcome
+- `sfmc_journey_build_email_activity` / `sfmc_journey_build_wait_activity` / `sfmc_journey_build_random_split_activity` - Build activity JSON
+- `sfmc_journey_build_api_event_trigger` / `sfmc_journey_build_data_extension_trigger` - Build entry trigger JSON
+- `sfmc_journey_build_definition` - Assemble a trigger and activities into a journey body
+
+### Automation Studio (REST)
+- `sfmc_automation_list` / `sfmc_automation_get` - List and read automations
+- `sfmc_automation_create` / `sfmc_automation_update` - Manage automations
+- `sfmc_automation_run_once` - Run every activity now
+- `sfmc_automation_set_schedule_trigger` / `sfmc_automation_set_file_trigger` - Activate or deactivate a trigger
+- `sfmc_automation_fire_trigger` / `sfmc_automation_trigger_status` - Start a triggered automation and check the request
+- `sfmc_automation_list_folders` - Automation folders
+- `sfmc_automation_query_list` / `sfmc_automation_query_get` - SQL query activities
+- `sfmc_automation_query_create` / `sfmc_automation_query_update` - Manage SQL query activities
+- `sfmc_automation_query_validate` / `sfmc_automation_query_run` - Check SQL, run a query activity
+- `sfmc_automation_file_transfer_*` - List, get, create, update, delete and start file transfer activities
+- `sfmc_automation_script_list` / `sfmc_automation_script_run` - SSJS script activities
+- `sfmc_automation_import_list` / `sfmc_automation_filter_list` / `sfmc_automation_filter_definition_list` / `sfmc_automation_data_extract_list` - Other activity types
+- `sfmc_automation_list_ftp_locations` - FTP locations for file transfers
+- `sfmc_file_location_list` / `sfmc_file_location_get` / `sfmc_file_location_delete` - File locations (SFTP, S3, Azure, GCS)
+
+### Campaigns
+- `sfmc_campaign_list` / `sfmc_campaign_get` - List and read campaigns
+- `sfmc_campaign_create` / `sfmc_campaign_update` / `sfmc_campaign_delete` - Manage campaigns
+- `sfmc_campaign_list_assets` / `sfmc_campaign_get_asset` - Assets of a campaign
+- `sfmc_campaign_add_assets` / `sfmc_campaign_remove_asset` - Associate and remove assets
 
 ### Transactional Messaging
 - `sfmc_tx_email_create_definition` - Create email send definition
@@ -469,12 +536,16 @@ To use it from a browser client you would need to host it behind an HTTP MCP end
 - `sfmc_push_broadcast_message` - Broadcast to all subscribers
 - `sfmc_push_send_to_list` - Send to list
 - `sfmc_push_create_location` / `sfmc_push_list_locations` - Manage geofence locations
+- `sfmc_push_list_messages` / `sfmc_push_get_message` - List and read push messages
+- `sfmc_push_send_to_contacts` - Send to specific subscriber keys or device tokens
 
 ### SMS
 - `sfmc_sms_send_message` - Send SMS to contacts
 - `sfmc_sms_create_keyword` - Create SMS keyword
 - `sfmc_sms_optin` - Opt-in mobile number
-- `sfmc_sms_create_subscription` - Create SMS subscription
+- `sfmc_sms_get_subscription_status` - Subscription status for mobile numbers or subscriber keys
+- `sfmc_sms_create_subscription` - Older single-number form of the status lookup; it creates nothing
+- `sfmc_sms_list_codes` - MobileConnect short and long codes
 
 ### Event Notification Service (ENS)
 - `sfmc_ens_create_callback` - Register webhook endpoint
@@ -498,6 +569,15 @@ To use it from a browser client you would need to host it behind an HTTP MCP end
 - `sfmc_soap_subscriber_upsert` - Create/update subscriber
 - `sfmc_soap_user_retrieve` - Retrieve users
 - `sfmc_soap_account_retrieve` - Retrieve business units
+- `sfmc_soap_retrieve` - Retrieve any SOAP object type, with simple or combined filters
+- `sfmc_soap_describe` - Properties of a SOAP object type and what can be done with them
+- `sfmc_soap_tracking_events` - Sent, open, click, bounce, unsubscribe and not sent events
+- `sfmc_soap_send_retrieve` - Email sends with their totals
+- `sfmc_soap_sender_profile_list` / `sfmc_soap_send_classification_list` - Sending setup
+- `sfmc_soap_subscriber_list_retrieve` / `sfmc_soap_list_subscriber_retrieve` - Lists, their members and subscription status
+- `sfmc_soap_folder_list` - Folders of any content type
+- `sfmc_soap_triggered_send_list` / `sfmc_soap_triggered_send_summary` - Classic triggered sends and their totals
+- `sfmc_soap_triggered_send_create` / `sfmc_soap_triggered_send_update` - Create, start, pause and republish
 
 ### Data Extension search
 - `sfmc_de_search` - Find which Data Extensions contain a value (LIKE match on Text, EmailAddress and Phone fields), with matching rows

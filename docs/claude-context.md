@@ -14,14 +14,17 @@ The dispatch lives at the bottom of `src/index.ts`.
 
 ## Layout
 
-- `src/index.ts` - argv dispatch, server bootstrap, tool registry, tool-call dispatch to the per-area handlers.
+- `src/index.ts` - argv dispatch, server bootstrap, tool-call dispatch. Strips `business_unit` from the arguments before a handler sees them.
 - `src/cli.ts` - the setup CLI: prompting (including no-echo secret entry via raw mode), flag parsing, credential verification, MID detection.
 - `src/config.ts` - config path resolution, read/write of the accounts file, mtime-based cache, environment fallback.
 - `src/auth.ts` - OAuth `client_credentials` token fetch and in-memory cache (SFMC tokens expire in 20 min).
 - `src/client.ts` - axios REST client plus SOAP envelope build/parse (fast-xml-parser).
 - `src/version.ts` - reads the version from the installed manifest so it is never duplicated in source.
 - `src/types.ts` - account and config types.
-- `src/tools/*.ts` - one module per API area (auth, assets, contacts, data-events, journeys, transactional, push-sms, ens, soap), each exporting a tool list and a handler.
+- `src/registry.ts` - the list of tool modules; builds `allTools` (adding `business_unit` and annotations to each tool) and the name to handler map. A new module is served by adding one line here.
+- `src/annotations.ts` - the MCP annotation hints for every tool, grouped by kind (read, local, add, toggle, run, update, delete). A tool with no entry fails at startup.
+- `src/tools/*.ts` - one module per API area (auth, assets, contacts, data-events, data-extensions, journeys, journey-builders, automations, campaigns, transactional, push-sms, ens, soap, soap-objects, de-search, email-validation), each exporting a tool list and a handler.
+- `src/tools/schema.ts` - JSON Schema shorthands and safe path and query building (`seg`, `idOrKey`, `query`, `need`) for tool modules.
 - `test/*.test.js` - Node built-in test runner, plain JS against `dist/`, no credentials or network needed.
 - `docs/Salesforce Marketing Cloud APIs.postman_collection.json` - upstream API reference used to derive tool shapes.
 
@@ -47,6 +50,9 @@ Writes are atomic (temp file plus rename) and always `0600`, with a warning when
 
 - Secrets belong in the accounts file or the environment, never in client config and never in an MCP tool argument, which would put them in model context.
 - Tool names are prefixed `sfmc_`, with `sfmc_soap_` for the SOAP surface.
+- Every new tool needs an entry in `src/annotations.ts`. `test/annotations.test.js` runs each tool against stubbed clients and fails when the requests it sends disagree with its kind, for example a read-only tool that sends a PATCH.
+- Build paths with `seg()` so an argument cannot change the endpoint, and use `need()` for required arguments so a missing one fails by name instead of sending `undefined`.
+- Tools must not take credentials as arguments. This is why file locations can be listed, read and deleted but not created or updated: those calls carry SFTP passwords and cloud storage keys.
 - Build with `npm run build` (tsc to `dist/`); `npm test` builds first, then runs the suite.
 - Only `dist` and `README.md` are published, so tests and docs stay out of the tarball.
 

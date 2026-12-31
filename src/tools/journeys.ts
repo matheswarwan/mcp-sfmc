@@ -1,6 +1,7 @@
 import { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { SFMCConfig } from "../types.js";
 import { restRequest } from "../client.js";
+import { arr, bodyWithout, bool, idOrKey, input, need, num, obj, query, seg, str } from "./schema.js";
 
 export const journeyTools: Tool[] = [
   // Event Definitions
@@ -91,7 +92,11 @@ export const journeyTools: Tool[] = [
         pageSize: { type: "number" },
         mostRecentVersionOnly: { type: "boolean", description: "Return only the most recent version" },
         nameOrDescription: { type: "string", description: "Filter by name or description" },
-        status: { type: "string", description: "Filter by status (Draft, Active, etc.)" },
+        status: {
+          type: "string",
+          description: "Filter by status: Draft, Published, Paused, Stopped, ScheduledToPublish, Unpublished or Deleted",
+        },
+        extras: { type: "string", description: "Extra detail to include: all, activities, outcome or stats" },
       },
     },
   },
@@ -102,7 +107,8 @@ export const journeyTools: Tool[] = [
       type: "object",
       properties: {
         journeyId: { type: "string", description: "The journey ID" },
-        version: { type: "number", description: "Journey version" },
+        version: { type: "number", description: "Version number. Default: the latest version." },
+        extras: { type: "string", description: "Extra detail to include: all, activities, outcomes or stats" },
       },
       required: ["journeyId"],
     },
@@ -131,6 +137,7 @@ export const journeyTools: Tool[] = [
       type: "object",
       properties: {
         journeyId: { type: "string", description: "The journey ID to publish" },
+        versionNumber: { type: "number", description: "Version of the journey to publish" },
       },
       required: ["journeyId"],
     },
@@ -153,6 +160,7 @@ export const journeyTools: Tool[] = [
       type: "object",
       properties: {
         journeyId: { type: "string", description: "The journey ID to stop" },
+        versionNumber: { type: "number", description: "Version of the journey to stop" },
       },
       required: ["journeyId"],
     },
@@ -233,6 +241,83 @@ export const journeyTools: Tool[] = [
       required: ["contactKey"],
     },
   },
+  {
+    name: "sfmc_journey_update",
+    description:
+      "Update a journey version. Send the full journey as returned by sfmc_journey_get with your changes applied, including key, name, version, workflowApiVersion and the unchanged modifiedDate. Activities you leave out are removed.",
+    inputSchema: input({ journey: obj("The journey definition to save") }, ["journey"]),
+  },
+  {
+    name: "sfmc_journey_get_versions",
+    description: "List every version of a journey, with status and version number",
+    inputSchema: input(
+      {
+        journeyId: str("The journey ID (definition ID)"),
+        extras: str("Extra detail to include", { enum: ["all", "activities", "outcome", "stats"] }),
+      },
+      ["journeyId"]
+    ),
+  },
+  {
+    name: "sfmc_journey_pause",
+    description:
+      "Pause a running journey by ID or key. Contacts stay where they are and no messages are sent until it is resumed. Applies to standard journeys, not transactional ones.",
+    inputSchema: input({
+      journeyId: str("The journey ID (definition ID)"),
+      journeyKey: str("The journey key, used when journeyId is not given"),
+      versionNumber: num("Version to pause. Required unless allVersions is true."),
+      allVersions: bool("Pause every version of the journey"),
+      options: obj(
+        "Optional pause settings: { ExtendWaitEndDates, PausedDays, GuardrailAction, RetainContactInjectionWhileJourneyPaused }"
+      ),
+    }),
+  },
+  {
+    name: "sfmc_journey_resume",
+    description: "Resume a paused journey by ID or key",
+    inputSchema: input({
+      journeyId: str("The journey ID (definition ID)"),
+      journeyKey: str("The journey key, used when journeyId is not given"),
+      versionNumber: num("Version to resume. Required unless allVersions is true."),
+      allVersions: bool("Resume every version of the journey"),
+    }),
+  },
+  {
+    name: "sfmc_journey_insert_contacts_async",
+    description:
+      "Enter up to 100 contacts into a journey in one asynchronous request, or release them from a Wait Until API Event. Returns a requestId for sfmc_journey_insert_contacts_status.",
+    inputSchema: input(
+      {
+        eventDefinitionKey: str("Key of the API entry event or the Wait Until API Event"),
+        members: arr("Contacts to enter, at most 100", {
+          type: "object",
+          properties: {
+            contactKey: str("Contact key"),
+            data: obj("Event data for this contact, such as personalization attributes"),
+          },
+          required: ["contactKey"],
+        }),
+      },
+      ["eventDefinitionKey", "members"]
+    ),
+  },
+  {
+    name: "sfmc_journey_insert_contacts_status",
+    description:
+      "Check what happened to contacts entered with sfmc_journey_insert_contacts_async. Filter by requestId, contact, event definition or outcome.",
+    inputSchema: input({
+      requestId: str("The requestId the insert returned"),
+      type: str("Only events with this outcome", { enum: ["errored", "queued", "processed"] }),
+      contactKey: str("Only events of this contact"),
+      eventDefinitionKey: str("Only events of this event definition"),
+      eventInstanceId: str("Only this event instance"),
+      startDate: str("Start of the date range. Default: 30 days ago."),
+      endDate: str("End of the date range"),
+      orderBy: str("Sort order, for example: modifiedDate DESC"),
+      page: num("Page of results to retrieve"),
+      pageSize: num("Results per page. Default 50."),
+    }),
+  },
 ];
 
 export async function handleJourneyTool(
@@ -261,8 +346,9 @@ export async function handleJourneyTool(
       return restRequest(config, "DELETE", `interaction/v1/eventDefinitions/${args.eventDefinitionId}`);
     case "sfmc_journey_list": {
       const params: Record<string, string | number | boolean> = {};
-      if (args.page) params.page = args.page as number;
-      if (args.pageSize) params.pageSize = args.pageSize as number;
+      if (args.page) params.$page = args.page as number;
+      if (args.pageSize) params.$pageSize = args.pageSize as number;
+      if (args.extras) params.extras = args.extras as string;
       if (args.mostRecentVersionOnly !== undefined) params.mostRecentVersionOnly = args.mostRecentVersionOnly as boolean;
       if (args.nameOrDescription) params.nameOrDescription = args.nameOrDescription as string;
       if (args.status) params.status = args.status as string;
@@ -270,17 +356,30 @@ export async function handleJourneyTool(
     }
     case "sfmc_journey_get": {
       const params: Record<string, string | number | boolean> = {};
-      if (args.version) params.version = args.version as number;
+      if (args.version) params.versionNumber = args.version as number;
+      if (args.extras) params.extras = args.extras as string;
       return restRequest(config, "GET", `interaction/v1/interactions/${args.journeyId}`, undefined, params);
     }
     case "sfmc_journey_create":
       return restRequest(config, "POST", "interaction/v1/interactions", args);
     case "sfmc_journey_publish":
-      return restRequest(config, "POST", `interaction/v1/interactions/publishAsync/${args.journeyId}`);
+      return restRequest(
+        config,
+        "POST",
+        `interaction/v1/interactions/publishAsync/${args.journeyId}`,
+        undefined,
+        query(args, { versionNumber: "versionNumber" })
+      );
     case "sfmc_journey_publish_status":
       return restRequest(config, "GET", `interaction/v1/interactions/publishStatus/${args.statusId}`);
     case "sfmc_journey_stop":
-      return restRequest(config, "POST", `interaction/v1/interactions/stop/${args.journeyId}`);
+      return restRequest(
+        config,
+        "POST",
+        `interaction/v1/interactions/stop/${args.journeyId}`,
+        undefined,
+        query(args, { versionNumber: "versionNumber" })
+      );
     case "sfmc_journey_delete":
       return restRequest(config, "DELETE", `interaction/v1/interactions/${args.journeyId}`);
     case "sfmc_journey_get_audit":
@@ -297,6 +396,54 @@ export async function handleJourneyTool(
       return restRequest(config, "POST", "interaction/v1/interactions/contactexit/status", args);
     case "sfmc_journey_contact_membership":
       return restRequest(config, "POST", "interaction/v1/interactions/contactMembership", args);
+    case "sfmc_journey_update":
+      return restRequest(config, "PUT", "interaction/v1/interactions", need(args, "journey"));
+    case "sfmc_journey_get_versions":
+      return restRequest(config, "GET", "interaction/v1/interactions", undefined, {
+        id: String(need(args, "journeyId")),
+        mostRecentVersionOnly: false,
+        ...query(args, { extras: "extras" }),
+      });
+    case "sfmc_journey_pause":
+    case "sfmc_journey_resume": {
+      if (args.versionNumber === undefined && args.allVersions !== true) {
+        throw new Error("Provide versionNumber, or set allVersions to true");
+      }
+      const action = name === "sfmc_journey_pause" ? "pause" : "resume";
+      return restRequest(
+        config,
+        "POST",
+        `interaction/v1/interactions/${action}/${idOrKey(args, "journeyId", "journeyKey")}`,
+        action === "pause" ? ((args.options as Record<string, unknown>) ?? {}) : undefined,
+        query(args, { versionNumber: "versionNumber", allVersions: "allVersions" })
+      );
+    }
+    case "sfmc_journey_insert_contacts_async": {
+      const members = need(args, "members") as unknown[];
+      if (!Array.isArray(members) || members.length === 0 || members.length > 100) {
+        throw new Error("members must hold between 1 and 100 contacts");
+      }
+      return restRequest(config, "POST", "interaction/v1/async/events", bodyWithout(args));
+    }
+    case "sfmc_journey_insert_contacts_status":
+      return restRequest(
+        config,
+        "GET",
+        "interaction/v1/async/events/status",
+        undefined,
+        query(args, {
+          requestId: "requestId",
+          type: "type",
+          contactKey: "contactKey",
+          eventDefinitionKey: "eventDefinitionKey",
+          eventInstanceId: "eventInstanceId",
+          startDate: "startDate",
+          endDate: "endDate",
+          orderBy: "$orderBy",
+          page: "$page",
+          pageSize: "$pageSize",
+        })
+      );
     default:
       throw new Error(`Unknown journey tool: ${name}`);
   }
