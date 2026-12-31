@@ -2,6 +2,38 @@
 
 ## Just done
 
+### Tool annotations and parity with Salesforce's first party server (unreleased, branch `feat/annotations-and-mce-parity`)
+
+Compared this server with the 142 tools in the [MCE MCP tool reference](https://developer.salesforce.com/docs/marketing/mce-mcp/references) and closed most of the gap: 128 tools became 223.
+
+- Annotations: all four MCP hints on every tool, from one table in `src/annotations.ts`. `test/annotations.test.js` checks each tool against the requests it sends.
+- New modules: `automations.ts` (Automation Studio REST), `campaigns.ts`, `data-extensions.ts` (definitions, schema, rows, async status), `soap-objects.ts` (generic Retrieve and Describe, tracking events, sends, sender profiles, send classifications, lists, folders, triggered sends), `journey-builders.ts`.
+- Extended: journeys (update, versions, pause, resume, async contact insert), contacts (search, preferences, attribute sets), assets (typed creators, type table), push and SMS (send to contacts, message list, subscription status, codes).
+- `src/registry.ts` replaced the eleven hand written loops in `index.ts`.
+
+Fixes to existing tools found on the way:
+
+- `business_unit` was forwarded to SFMC inside the body of every tool that passes its arguments through. It is now stripped before dispatch.
+- `sfmc_journey_get` sent `version`, which the API ignores; it now sends `versionNumber`. `sfmc_journey_list` sent `page` and `pageSize` instead of `$page` and `$pageSize`.
+- `sfmc_journey_publish` and `sfmc_journey_stop` could not pass `versionNumber`, which the API documents as required.
+- `sfmc_sms_create_subscription` was described as creating a subscription; the endpoint only reports status. Description corrected, name kept.
+
+Sourcing: paths and bodies come from the OpenAPI files behind the REST reference (`/static/marketingcloud/marketing-cloud/<section>/<name>.yml`, linked from each reference page) and the markdown reference pages. A plain `curl` fetches both; the 403 noted below applies to the web fetch tool, not to the site.
+
+Not verified against a live org. Nothing in this change was run against Marketing Cloud. Highest risk, in order:
+
+1. Endpoints that are not in the public reference and come from community tooling: `automation/v1/queries` (list, get, create, update, start, validate), `PATCH automation/v1/automations/{id}`, `automation/v1/imports`, `automation/v1/filters`, `email/v1/filters/filterdefinition`, `automation/v1/dataextracts`, `legacy/v1/beta/mobile/code`.
+2. Journey builder output (`EMAILV2`, `WAIT`, `RANDOMSPLIT`, `APIEvent` and `EmailAudience` shapes), written from the Journey Spec rather than from an exported journey.
+3. Default property lists in `soap-objects.ts`. One wrong property name fails the whole retrieve; every tool accepts `properties` as an override.
+4. Element order in `sfmc_soap_triggered_send_create`.
+
+Left out, with reasons:
+
+- Creating and updating file locations: the body carries SFTP passwords and cloud keys, which must not be tool arguments.
+- No documented endpoint found: UI deep links for data extensions and journeys, time zone list, push opt-in status by subscriber key, contact status, republish journey content, refresh transactional email, automation run instance, run selected automation activities.
+- Decision split, engagement split and Einstein activity builders: the criteria and outcome shapes could not be confirmed.
+- Version is still 1.4.0. This adds tools and changes tool output, so it wants a minor bump at release.
+
 ### README tool catalogue without em dashes
 
 The 70 catalogue entries used `` `tool` — description``; they now use `` `tool` - description``, matching the lists in `docs/claude-context.md` and the project style.

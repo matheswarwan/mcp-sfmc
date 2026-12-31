@@ -1,6 +1,7 @@
 import { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { SFMCConfig } from "../types.js";
 import { restRequest } from "../client.js";
+import { PAGING, arr, bool, input, need, obj, query, seg, str } from "./schema.js";
 
 export const pushSmsTools: Tool[] = [
   // Push - Locations
@@ -224,7 +225,8 @@ export const pushSmsTools: Tool[] = [
   },
   {
     name: "sfmc_sms_create_subscription",
-    description: "Create an SMS subscription for a contact",
+    description:
+      "Look up the SMS subscription status of a mobile number. Despite the name, this endpoint only reports status and creates nothing; prefer sfmc_sms_get_subscription_status, which takes several numbers or subscriber keys.",
     inputSchema: {
       type: "object",
       properties: {
@@ -235,6 +237,49 @@ export const pushSmsTools: Tool[] = [
       },
       required: ["mobileNumber", "keyword", "shortCode"],
     },
+  },
+  {
+    name: "sfmc_push_list_messages",
+    description: "List MobilePush messages, with the IDs the send tools need",
+    inputSchema: input(PAGING),
+  },
+  {
+    name: "sfmc_push_get_message",
+    description: "Get one MobilePush message by ID",
+    inputSchema: input({ messageId: str("The push message ID") }, ["messageId"]),
+  },
+  {
+    name: "sfmc_push_send_to_contacts",
+    description:
+      "Send a push message now to specific contacts, by subscriber key or device token. The message must be API triggered.",
+    inputSchema: input(
+      {
+        messageId: str("The push message ID"),
+        subscriberKeys: arr("Subscriber keys to send to. Provide this or deviceTokens.", { type: "string" }),
+        deviceTokens: arr("Device tokens to send to. Provide this or subscriberKeys.", { type: "string" }),
+        override: bool("true to replace the message text and settings with the values given here"),
+        messageText: str("Message body, used when override is true"),
+        title: str("Message title, used when override is true"),
+        subtitle: str("Message subtitle, used when override is true"),
+        sendTime: str("When to send, in the future, as YYYY-MM-DD HH:MM. Default: now."),
+        customKeys: obj("Custom key and value pairs for the message"),
+        openDirect: str("Where in the app the message opens"),
+      },
+      ["messageId"]
+    ),
+  },
+  {
+    name: "sfmc_sms_get_subscription_status",
+    description: "Look up SMS subscription status for up to 500 mobile numbers or subscriber keys",
+    inputSchema: input({
+      mobileNumbers: arr("Mobile numbers including country code, for example 15555550100", { type: "string" }),
+      subscriberKeys: arr("Subscriber keys", { type: "string" }),
+    }),
+  },
+  {
+    name: "sfmc_sms_list_codes",
+    description: "List the MobileConnect short and long codes of the account, with country and status",
+    inputSchema: input(PAGING),
   },
 ];
 
@@ -287,6 +332,27 @@ export async function handlePushSmsTool(
       return restRequest(config, "GET", `sms/v1/messageList/${args.messageId}/deliveries/${args.tokenId}`);
     case "sfmc_sms_create_subscription":
       return restRequest(config, "POST", "sms/v1/contacts/subscriptions", args);
+    case "sfmc_push_list_messages":
+      return restRequest(config, "GET", "push/v1/message", undefined, query(args, { page: "$page", pageSize: "$pageSize" }));
+    case "sfmc_push_get_message":
+      return restRequest(config, "GET", `push/v1/message/${seg(need(args, "messageId"))}`);
+    case "sfmc_push_send_to_contacts": {
+      const { messageId, ...body } = args;
+      const count = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+      if (count(body.subscriberKeys) + count(body.deviceTokens) === 0) {
+        throw new Error("Provide subscriberKeys or deviceTokens");
+      }
+      return restRequest(config, "POST", `push/v1/messageContact/${seg(need(args, "messageId"))}/send`, body);
+    }
+    case "sfmc_sms_get_subscription_status": {
+      const body: Record<string, unknown> = {};
+      if (Array.isArray(args.mobileNumbers) && args.mobileNumbers.length) body.mobileNumber = args.mobileNumbers;
+      if (Array.isArray(args.subscriberKeys) && args.subscriberKeys.length) body.subscriberKey = args.subscriberKeys;
+      if (Object.keys(body).length === 0) throw new Error("Provide mobileNumbers or subscriberKeys");
+      return restRequest(config, "POST", "sms/v1/contacts/subscriptions", body);
+    }
+    case "sfmc_sms_list_codes":
+      return restRequest(config, "GET", "legacy/v1/beta/mobile/code", undefined, query(args, { page: "$page", pageSize: "$pageSize" }));
     default:
       throw new Error(`Unknown push/sms tool: ${name}`);
   }

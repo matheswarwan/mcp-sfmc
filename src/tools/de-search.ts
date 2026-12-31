@@ -87,7 +87,7 @@ export function toArray<T>(value: T | T[] | undefined | null): T[] {
 
 // fast-xml-parser keeps namespace prefixes, so the envelope arrives as
 // "soap:Envelope" or similar. Look up by local name instead.
-function childByLocalName(node: unknown, localName: string): unknown {
+export function childByLocalName(node: unknown, localName: string): unknown {
   if (!node || typeof node !== "object") return undefined;
   for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
     if (key === localName || key.endsWith(`:${localName}`)) return value;

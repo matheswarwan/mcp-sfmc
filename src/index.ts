@@ -6,7 +6,6 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { SFMCConfig } from "./types.js";
 import {
   describeConfigSource,
   getAccount,
@@ -16,82 +15,7 @@ import {
 } from "./config.js";
 import { runCli, CliError } from "./cli.js";
 import { packageVersion } from "./version.js";
-import {
-  authTools, handleAuthTool,
-  assetTools, handleAssetTool,
-  contactTools, handleContactTool,
-  dataEventTools, handleDataEventTool,
-  journeyTools, handleJourneyTool,
-  transactionalTools, handleTransactionalTool,
-  pushSmsTools, handlePushSmsTool,
-  ensTools, handleEnsTool,
-  soapTools, handleSoapTool,
-  deSearchTools, handleDeSearchTool,
-  emailValidationTools, handleEmailValidationTool,
-} from "./tools/index.js";
-
-const allTools = [
-  ...authTools,
-  ...assetTools,
-  ...contactTools,
-  ...dataEventTools,
-  ...journeyTools,
-  ...transactionalTools,
-  ...pushSmsTools,
-  ...ensTools,
-  ...soapTools,
-  ...deSearchTools,
-  ...emailValidationTools,
-];
-
-// Inject business_unit param into every tool (except the listing tool) so the LLM can select a BU by name
-for (const tool of allTools) {
-  if (tool.name === "sfmc_list_business_units") continue;
-  (tool.inputSchema as Record<string, unknown>).properties = {
-    ...((tool.inputSchema as Record<string, unknown>).properties as Record<string, unknown>),
-    business_unit: {
-      type: "string",
-      description: "Name of the business unit to use. If the user mentions a specific business unit, call sfmc_list_business_units first to get the exact name, then pass it here. Defaults to the first account in the config file.",
-    },
-  };
-}
-
-// Build a lookup map for fast dispatch
-const toolHandlers: Record<string, (args: Record<string, unknown>, config: SFMCConfig) => Promise<unknown>> = {};
-
-for (const tool of authTools) {
-  toolHandlers[tool.name] = (args, cfg) => handleAuthTool(tool.name, args, cfg);
-}
-for (const tool of assetTools) {
-  toolHandlers[tool.name] = (args, cfg) => handleAssetTool(tool.name, args, cfg);
-}
-for (const tool of contactTools) {
-  toolHandlers[tool.name] = (args, cfg) => handleContactTool(tool.name, args, cfg);
-}
-for (const tool of dataEventTools) {
-  toolHandlers[tool.name] = (args, cfg) => handleDataEventTool(tool.name, args, cfg);
-}
-for (const tool of journeyTools) {
-  toolHandlers[tool.name] = (args, cfg) => handleJourneyTool(tool.name, args, cfg);
-}
-for (const tool of transactionalTools) {
-  toolHandlers[tool.name] = (args, cfg) => handleTransactionalTool(tool.name, args, cfg);
-}
-for (const tool of pushSmsTools) {
-  toolHandlers[tool.name] = (args, cfg) => handlePushSmsTool(tool.name, args, cfg);
-}
-for (const tool of ensTools) {
-  toolHandlers[tool.name] = (args, cfg) => handleEnsTool(tool.name, args, cfg);
-}
-for (const tool of soapTools) {
-  toolHandlers[tool.name] = (args, cfg) => handleSoapTool(tool.name, args, cfg);
-}
-for (const tool of deSearchTools) {
-  toolHandlers[tool.name] = (args, cfg) => handleDeSearchTool(tool.name, args, cfg);
-}
-for (const tool of emailValidationTools) {
-  toolHandlers[tool.name] = (args, cfg) => handleEmailValidationTool(tool.name, args, cfg);
-}
+import { allTools, splitBusinessUnit, toolHandlers } from "./registry.js";
 
 async function main() {
   // Validate config at startup so misconfiguration fails fast
@@ -144,8 +68,9 @@ async function main() {
     }
 
     try {
-      const config = getAccount((args as Record<string, unknown>).business_unit as string | undefined);
-      const result = await handler(args as Record<string, unknown>, config);
+      const { businessUnit, toolArgs } = splitBusinessUnit(args as Record<string, unknown>);
+      const config = getAccount(businessUnit);
+      const result = await handler(toolArgs, config);
       return {
         content: [
           {

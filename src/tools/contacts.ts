@@ -2,6 +2,7 @@ import { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { SFMCConfig } from "../types.js";
 import { restRequest } from "../client.js";
 import { SFMC_VALIDATORS } from "./email-validation.js";
+import { arr, input, need, num, query, seg, str } from "./schema.js";
 
 export const contactTools: Tool[] = [
   {
@@ -112,6 +113,57 @@ export const contactTools: Tool[] = [
       required: ["email"],
     },
   },
+  {
+    name: "sfmc_contact_get_attribute_set_definitions",
+    description:
+      "List every attribute set definition in the contact data model. The response is very large; prefer sfmc_contact_get_attribute_set_definition when you know the ID.",
+    inputSchema: input({}),
+  },
+  {
+    name: "sfmc_contact_get_attribute_set_definition",
+    description: "Get one attribute set definition by ID, with its attributes and relationships",
+    inputSchema: input({ attributeSetId: str("ID of the attribute set definition") }, ["attributeSetId"]),
+  },
+  {
+    name: "sfmc_contact_get_attribute_set_data",
+    description: "Read the data rows of an attribute set by name",
+    inputSchema: input({ attributeSetName: str("Name of the attribute set") }, ["attributeSetName"]),
+  },
+  {
+    name: "sfmc_contact_update_attribute_set_data",
+    description: "Update data rows of an attribute set, addressed by ID or by name. Existing values are overwritten.",
+    inputSchema: input(
+      {
+        attributeSetId: str("ID of the attribute set"),
+        attributeSetName: str("Name of the attribute set, used when attributeSetId is not given"),
+        items: arr("Rows to write. Each: { values: [{ name, value }] }", { type: "object" }),
+      },
+      ["items"]
+    ),
+  },
+  {
+    name: "sfmc_contact_search",
+    description:
+      "Find contacts and their addresses by one attribute: ContactKey, LastModifiedDate, Source, Channel, Status or AudienceID",
+    inputSchema: input(
+      {
+        attributeName: str("The attribute to search on", {
+          enum: ["ContactKey", "LastModifiedDate", "Source", "Channel", "Status", "AudienceID"],
+        }),
+        value: str(
+          "The value to match. For LastModifiedDate give the start and end joined by ' and '. For Channel use MOBILE, PUSH, LINE or EMAIL."
+        ),
+        page: num("Page of results to retrieve"),
+        pageSize: num("Results per page"),
+      },
+      ["attributeName", "value"]
+    ),
+  },
+  {
+    name: "sfmc_contact_get_preferences",
+    description: "Get the consent preferences of a contact by contact key, such as whether they opted out of tracking",
+    inputSchema: input({ contactKey: str("The contact key") }, ["contactKey"]),
+  },
 ];
 
 export async function handleContactTool(
@@ -141,6 +193,29 @@ export async function handleContactTool(
         email: args.email,
         validators: (args.validators as string[] | undefined) ?? SFMC_VALIDATORS,
       });
+    case "sfmc_contact_get_attribute_set_definitions":
+      return restRequest(config, "GET", "contacts/v1/attributeSetDefinitions");
+    case "sfmc_contact_get_attribute_set_definition":
+      return restRequest(config, "GET", `contacts/v1/attributeSetDefinitions/${seg(need(args, "attributeSetId"))}`);
+    case "sfmc_contact_get_attribute_set_data":
+      return restRequest(config, "GET", `contacts/v1/attributeSets/name:${seg(need(args, "attributeSetName"))}`);
+    case "sfmc_contact_update_attribute_set_data": {
+      let target: string;
+      if (args.attributeSetId) target = seg(args.attributeSetId);
+      else if (args.attributeSetName) target = `name:${seg(args.attributeSetName)}`;
+      else throw new Error("Provide either attributeSetId or attributeSetName");
+      return restRequest(config, "PATCH", `contacts/v1/attributeSets/${target}`, { items: need(args, "items") });
+    }
+    case "sfmc_contact_search":
+      return restRequest(
+        config,
+        "POST",
+        `contacts/v1/addresses/search/${seg(need(args, "attributeName"))}`,
+        { filterConditionOperator: "Is", filterConditionValue: need(args, "value") },
+        query(args, { page: "$page", pageSize: "$pageSize" })
+      );
+    case "sfmc_contact_get_preferences":
+      return restRequest(config, "GET", `contacts/v1/contacts/key:${seg(need(args, "contactKey"))}/Preferences`);
     default:
       throw new Error(`Unknown contact tool: ${name}`);
   }
