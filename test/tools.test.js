@@ -378,7 +378,8 @@ test("triggered send create and update build well-formed, escaped requests and s
   assert.equal(created.Email.ID, "5");
   assert.equal(created.SendClassification.CustomerKey, "Default Commercial");
   assert.deepEqual(
-    Object.keys(created).filter((k) => !k.startsWith("@_")),
+    // Skip attributes and the whitespace between elements.
+    Object.keys(created).filter((k) => !k.startsWith("@_") && k !== "#text"),
     ["CustomerKey", "Name", "AutoAddSubscribers", "AutoUpdateSubscribers", "Email", "SendClassification"],
     "elements follow the order Describe reports for the type"
   );
